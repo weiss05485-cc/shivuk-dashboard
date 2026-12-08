@@ -11,6 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
 <style>
 :root{
   --blue:#1f4e78; --blue2:#2e6da4; --bg:#f4f6fa; --card:#fff; --line:#e3e8f0;
@@ -742,10 +743,29 @@ function noteItemsTable(s, wp){
   }
   return `<table><thead><tr><th>תיאור</th><th>כמות</th>${wp?'<th>סה"כ</th>':''}</tr></thead><tbody><tr><td>${esc(s.type)}${s.notes?' — '+esc(s.notes):''}</td><td>${fmtN(s.units)}</td>${wp?`<td>${fmtM(s.amount)}</td>`:''}</tr></tbody></table>`;
 }
-function openNote(html){
-  const w=window.open('','_blank');
-  if(!w){ toast('חלון ההדפסה נחסם — יש לאשר חלונות קופצים'); return; }
-  w.document.write(html); w.document.close();
+function openNote(html, fname){
+  // פתיחה בתוך הדף (בלי popup שנחסם בטלפון) — עם הורדת PDF והדפסה
+  fname = (fname||'תעודת משלוח').replace(/[\\/:*?"<>|]/g,' ').trim();
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:#f4f6fa;z-index:200;display:flex;flex-direction:column';
+  ov.innerHTML=`<div style="display:flex;gap:8px;padding:10px;background:var(--blue);align-items:center;flex-wrap:wrap">
+      <button class="btn" data-pdf="1" style="background:#fff;color:var(--blue)">📥 הורד PDF</button>
+      <button class="btn" data-print="1" style="background:#2e6da4">🖨️ הדפס</button>
+      <button class="btn" data-close="1" style="background:transparent;border:1px solid #fff;margin-inline-start:auto">✖ סגור</button>
+    </div>
+    <iframe style="flex:1;border:0;width:100%;background:#fff"></iframe>`;
+  document.body.appendChild(ov);
+  const ifr=ov.querySelector('iframe'); ifr.srcdoc=html;
+  const close=()=>ov.remove();
+  ov.querySelector('[data-close]').onclick=close;
+  ov.querySelector('[data-print]').onclick=()=>{ try{ ifr.contentWindow.focus(); ifr.contentWindow.print(); }catch(e){ toast('ההדפסה נכשלה'); } };
+  ov.querySelector('[data-pdf]').onclick=()=>{
+    const body=ifr.contentWindow.document.body;
+    if(typeof html2pdf==='undefined'){ toast('ממתין לטעינת רכיב ה-PDF, נסה שוב'); return; }
+    toast('מכין PDF…');
+    html2pdf().set({ margin:5, filename:fname+'.pdf', image:{type:'jpeg',quality:0.95},
+      html2canvas:{scale:2}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'} }).from(body).save();
+  };
 }
 function noteHtml(list, wp){
   const b=bizInfo();
@@ -796,7 +816,7 @@ function noteHtml(list, wp){
 }
 function printDeliveryNote(id, wp){
   const s=DB.shipments.find(x=>String(x.id)===String(id)); if(!s) return;
-  openNote(noteHtml([s], wp));
+  openNote(noteHtml([s], wp), (wp?'חשבון ':'תעודת משלוח ')+s.customer+' '+fmtD(s.date));
 }
 async function printCombinedFromSel(){
   const list=[..._selShip].map(id=>DB.shipments.find(s=>String(s.id)===id)).filter(Boolean);
@@ -805,7 +825,7 @@ async function printCombinedFromSel(){
   if(custs.length>1 && !await uiConfirm('נבחרו משלוחים ל<b>כמה לקוחות שונים</b>.<br>להפיק תעודה אחת בכל זאת?','המשך',false)) return;
   list.sort((a,b)=> String(a.date).localeCompare(String(b.date)));
   const wp = !!$('#comb-prices')?.checked;
-  openNote(noteHtml(list, wp));
+  openNote(noteHtml(list, wp), (wp?'חשבון ':'תעודת משלוח ')+custs.join(' '));
 }
 function editShip(id){ editId=id; nav('add'); }
 async function delShip(id){
