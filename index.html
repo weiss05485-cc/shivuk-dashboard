@@ -1217,5 +1217,6 @@ function ready(){try{parent.postMessage({t:'cc-ready'},P);}catch(e){}}
 if(document.readyState==='complete')setTimeout(ready,300);else addEventListener('load',function(){setTimeout(ready,300);});
 })();
 /* shimon-portal-autologin:end */</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
